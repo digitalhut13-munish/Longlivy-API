@@ -79,12 +79,12 @@ class RegisterRequest extends FormRequest
                 'max:1000',
             ],
 
-            'timezone' => [
-                'nullable',
-                'string',
-                'max:64',
-                'timezone',
-            ],
+            // 'timezone' => [
+            //     'nullable',
+            //     'string',
+            //     'max:64',
+            //     'timezone',
+            // ],
 
             'activity_level' => [
                 'nullable',
