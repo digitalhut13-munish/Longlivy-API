@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Api\V1\Profile;
 
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Validator;
 
 class UpdateProfileRequest extends FormRequest
 {
@@ -78,6 +79,48 @@ class UpdateProfileRequest extends FormRequest
                 'nullable',
                 'string',
                 'max:1000',
+            ],
+
+            'shipping_address' => [
+                'sometimes',
+                'nullable',
+                'array',
+            ],
+
+            'shipping_address.street' => [
+                'required_with:shipping_address',
+                'string',
+                'max:120',
+            ],
+
+            'shipping_address.house_number' => [
+                'required_with:shipping_address',
+                'string',
+                'max:10',
+            ],
+
+            'shipping_address.postal_code' => [
+                'required_with:shipping_address',
+                'string',
+                'max:10',
+            ],
+
+            'shipping_address.city' => [
+                'required_with:shipping_address',
+                'string',
+                'max:80',
+            ],
+
+            'shipping_address.country' => [
+                'nullable',
+                'string',
+                'size:2',
+            ],
+
+            'onboarding_completed_at' => [
+                'sometimes',
+                'nullable',
+                'date',
             ],
 
             'timezone' => [
@@ -156,5 +199,41 @@ class UpdateProfileRequest extends FormRequest
                 'in:en,de',
             ],
         ];
+    }
+
+    public function withValidator(Validator $validator): void
+    {
+        $validator->after(function (Validator $validator) {
+            $address = $this->input('shipping_address');
+
+            if (! is_array($address)) {
+                return;
+            }
+
+            $country = strtoupper((string) ($address['country'] ?? 'DE'));
+            $postalCode = (string) ($address['postal_code'] ?? '');
+
+            if (! $this->postalCodeMatches($country, $postalCode)) {
+                $validator->errors()->add(
+                    'shipping_address.postal_code',
+                    'The postal code is not valid for the selected country.'
+                );
+            }
+        });
+    }
+
+    private function postalCodeMatches(string $country, string $postalCode): bool
+    {
+        $pattern = match ($country) {
+            'DE', 'FR', 'IT', 'ES' => '/^\d{5}$/',
+            'AT', 'CH', 'BE' => '/^\d{4}$/',
+            'NL' => '/^\d{4}\s?[A-Z]{2}$/i',
+            'PL' => '/^\d{2}-\d{3}$/',
+            'GB' => '/^[A-Z]{1,2}\d[A-Z\d]?\s?\d[A-Z]{2}$/i',
+            'US' => '/^\d{5}(-\d{4})?$/',
+            default => '/^[A-Z0-9]{3,10}$/i',
+        };
+
+        return preg_match($pattern, $postalCode) === 1;
     }
 }

@@ -22,7 +22,9 @@ class Meal extends Model
         'total_carbohydrates',
         'total_fat',
         'total_fiber',
+        'total_sugar',
         'total_sodium',
+        'total_salt',
         'notes',
         'source',
     ];
@@ -35,7 +37,9 @@ class Meal extends Model
         'total_carbohydrates' => 'decimal:2',
         'total_fat' => 'decimal:2',
         'total_fiber' => 'decimal:2',
+        'total_sugar' => 'decimal:2',
         'total_sodium' => 'decimal:2',
+        'total_salt' => 'decimal:2',
     ];
 
     public function user(): BelongsTo

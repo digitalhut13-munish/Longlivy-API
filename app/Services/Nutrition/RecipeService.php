@@ -39,6 +39,7 @@ class RecipeService
             'name' => $data['name'],
             'notes' => $data['notes'] ?? null,
             'servings' => $data['servings'] ?? 1,
+            'cooked_weight_g' => $data['cooked_weight_g'] ?? null,
         ]);
 
         $recipe->save();
@@ -57,6 +58,9 @@ class RecipeService
             'name' => $data['name'] ?? $recipe->name,
             'notes' => $data['notes'] ?? $recipe->notes,
             'servings' => $data['servings'] ?? $recipe->servings,
+            'cooked_weight_g' => array_key_exists('cooked_weight_g', $data)
+                ? $data['cooked_weight_g']
+                : $recipe->cooked_weight_g,
         ]);
 
         $recipe->save();
@@ -119,19 +123,40 @@ class RecipeService
             ]);
         }
 
+        $unit = null;
+
+        if (! empty($itemData['food_unit_id'])) {
+            $unit = $food->foodUnits()->whereKey($itemData['food_unit_id'])->first();
+
+            if ($unit === null) {
+                throw ValidationException::withMessages([
+                    'items' => 'One of the referenced food units is not '
+                        .'available.',
+                ]);
+            }
+        }
+
+        $unitName = $unit?->unit ?? ($itemData['unit'] ?? 'g');
+
         $snapshot = $this->calculator->compute(
             $food,
             (float) $itemData['quantity'],
-            $itemData['unit'] ?? 'g'
+            $unitName,
+            $unit
         );
 
         $item->food_id = $food->id;
+        $item->food_unit_id = $unit?->id;
         $item->name = $itemData['name'] ?? $food->name;
-        $item->fiber = $snapshot['fiber'];
-        $item->calories = $snapshot['calories'];
-        $item->protein = $snapshot['protein'];
-        $item->carbohydrates = $snapshot['carbohydrates'];
-        $item->fat = $snapshot['fat'];
+        $item->unit = $unitName;
+        $item->fill($snapshot);
+        $item->weight_g = $food->base_unit === 'g'
+            ? $this->calculator->toBaseUnits(
+                $food,
+                (float) $itemData['quantity'],
+                $unitName
+            )
+            : null;
     }
 
     /**
@@ -149,24 +174,52 @@ class RecipeService
         }
 
         $item->food_id = null;
+        $item->food_unit_id = null;
         $item->name = $itemData['name'];
-        $item->calories = $itemData['calories'] ?? 0;
-        $item->protein = $itemData['protein'] ?? 0;
-        $item->carbohydrates = $itemData['carbohydrates'] ?? 0;
-        $item->fat = $itemData['fat'] ?? 0;
+        $item->calories = $itemData['calories'] ?? null;
+        $item->protein = $itemData['protein'] ?? null;
+        $item->carbohydrates = $itemData['carbohydrates'] ?? null;
+        $item->fat = $itemData['fat'] ?? null;
         $item->fiber = $itemData['fiber'] ?? null;
+        $item->sugar = $itemData['sugar'] ?? null;
+        $item->salt = $itemData['salt'] ?? null;
+        $item->saturated_fat = $itemData['saturated_fat'] ?? null;
+        $item->sodium = $itemData['sodium'] ?? null;
+        $item->sodium_unit = $itemData['sodium_unit'] ?? null;
+        $item->salt_derived = false;
+        $item->weight_g = null;
     }
 
     private function recompute(Recipe $recipe): void
     {
-        $items = $recipe->items;
+        $items = $recipe->items()->get();
 
-        $recipe->total_calories = $items->sum('calories');
-        $recipe->total_protein = $items->sum('protein');
-        $recipe->total_carbohydrates = $items->sum('carbohydrates');
-        $recipe->total_fat = $items->sum('fat');
-        $recipe->total_fiber = $items->sum('fiber');
+        $recipe->total_calories = $this->sumNutrient($items, 'calories');
+        $recipe->total_protein = $this->sumNutrient($items, 'protein');
+        $recipe->total_carbohydrates = $this->sumNutrient($items, 'carbohydrates');
+        $recipe->total_fat = $this->sumNutrient($items, 'fat');
+        $recipe->total_fiber = $this->sumNutrient($items, 'fiber');
+        $recipe->total_sugar = $this->sumNutrient($items, 'sugar');
+        $recipe->total_salt = $this->sumNutrient($items, 'salt');
+        $recipe->total_sodium = $this->sumNutrient($items, 'sodium');
+        $recipe->total_weight_g = $items->isEmpty()
+            || $items->contains(fn ($item) => $item->weight_g === null)
+                ? null
+                : $items->sum(fn ($item) => (float) $item->weight_g);
 
         $recipe->save();
+    }
+
+    private function sumNutrient($items, string $field): float|int|null
+    {
+        if ($items->isEmpty()) {
+            return 0;
+        }
+
+        $values = $items
+            ->pluck($field)
+            ->filter(fn ($value) => $value !== null);
+
+        return $values->isEmpty() ? null : $values->sum();
     }
 }

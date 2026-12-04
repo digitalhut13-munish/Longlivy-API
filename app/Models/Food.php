@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Str;
 
 class Food extends Model
 {
@@ -20,6 +21,9 @@ class Food extends Model
     protected $fillable = [
         'user_id',
         'name',
+        'name_en',
+        'name_de',
+        'search_text',
         'brand',
         'category_id',
         'barcode',
@@ -31,8 +35,11 @@ class Food extends Model
         'fat',
         'fiber',
         'sugar',
+        'salt',
+        'salt_derived',
         'saturated_fat',
         'sodium',
+        'sodium_unit',
         'grams_per_unit',
         'ml_per_unit',
         'serving_amount',
@@ -50,6 +57,8 @@ class Food extends Model
         'fat' => 'decimal:2',
         'fiber' => 'decimal:2',
         'sugar' => 'decimal:2',
+        'salt' => 'decimal:2',
+        'salt_derived' => 'boolean',
         'saturated_fat' => 'decimal:2',
         'sodium' => 'decimal:2',
         'grams_per_unit' => 'decimal:2',
@@ -58,6 +67,32 @@ class Food extends Model
         'verified' => 'boolean',
         'is_custom' => 'boolean',
     ];
+
+    protected static function booted(): void
+    {
+        static::saving(function (Food $food): void {
+            $parts = [
+                $food->name,
+                $food->name_en,
+                $food->name_de,
+                $food->brand,
+            ];
+
+            $text = mb_strtolower(implode(' ', array_filter(
+                array_map(fn ($part) => (string) $part, $parts)
+            )));
+
+            $expanded = str_replace(
+                ['ä', 'ö', 'ü', 'ß'],
+                ['ae', 'oe', 'ue', 'ss'],
+                $text
+            );
+
+            $search = Str::ascii($text).' '.Str::ascii($expanded);
+
+            $food->search_text = trim(preg_replace('/\s+/', ' ', $search) ?? '');
+        });
+    }
 
     public function user(): BelongsTo
     {
@@ -74,6 +109,11 @@ class Food extends Model
         return $this->hasMany(MealItem::class);
     }
 
+    public function foodUnits(): HasMany
+    {
+        return $this->hasMany(FoodUnit::class);
+    }
+
     public function isOwnedBy(User $user): bool
     {
         return $this->user_id !== null && $this->user_id === $user->id;
@@ -84,6 +124,16 @@ class Food extends Model
      */
     public static function units(): array
     {
-        return ['g', 'kg', 'ml', 'l', 'piece', 'serving', 'custom'];
+        return [
+            'g',
+            'kg',
+            'ml',
+            'l',
+            'piece',
+            'serving',
+            'slice',
+            'bar',
+            'custom',
+        ];
     }
 }

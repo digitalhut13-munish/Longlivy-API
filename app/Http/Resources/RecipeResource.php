@@ -12,33 +12,75 @@ class RecipeResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
-        $servings = max(1, (int) $this->servings);
+        $servings = (float) $this->servings;
+        $servings = $servings > 0 ? $servings : 1.0;
+
+        $items = $this->relationLoaded('items')
+            ? $this->items
+            : collect();
+
+        $incomplete = [];
+
+        if ($items->isNotEmpty()) {
+            foreach (
+                [
+                    'calories',
+                    'protein',
+                    'carbohydrates',
+                    'fat',
+                    'fiber',
+                    'sugar',
+                    'salt',
+                    'sodium',
+                ] as $nutrient
+            ) {
+                if ($items->contains(fn ($item) => $item->{$nutrient} === null)) {
+                    $incomplete[] = $nutrient;
+                }
+            }
+        }
 
         return [
             'id' => $this->id,
             'name' => $this->name,
             'notes' => $this->notes,
             'servings' => $this->servings,
+            'total_weight_g' => $this->total_weight_g,
+            'cooked_weight_g' => $this->cooked_weight_g,
             'totals' => [
                 'calories' => $this->total_calories,
                 'protein' => $this->total_protein,
                 'carbohydrates' => $this->total_carbohydrates,
                 'fat' => $this->total_fat,
                 'fiber' => $this->total_fiber,
+                'sugar' => $this->total_sugar,
+                'salt' => $this->total_salt,
+                'sodium' => $this->total_sodium,
+                'incomplete' => $incomplete,
             ],
             'per_serving' => [
-                'calories' => round((float) $this->total_calories / $servings, 2),
-                'protein' => round((float) $this->total_protein / $servings, 2),
-                'carbohydrates' => round(
-                    (float) $this->total_carbohydrates / $servings,
-                    2
-                ),
-                'fat' => round((float) $this->total_fat / $servings, 2),
-                'fiber' => round((float) $this->total_fiber / $servings, 2),
+                'calories' => $this->perServing($this->total_calories, $servings),
+                'protein' => $this->perServing($this->total_protein, $servings),
+                'carbohydrates' => $this->perServing($this->total_carbohydrates, $servings),
+                'fat' => $this->perServing($this->total_fat, $servings),
+                'fiber' => $this->perServing($this->total_fiber, $servings),
+                'sugar' => $this->perServing($this->total_sugar, $servings),
+                'salt' => $this->perServing($this->total_salt, $servings),
+                'sodium' => $this->perServing($this->total_sodium, $servings),
+                'incomplete' => $incomplete,
             ],
             'items' => $this->relationLoaded('items')
                 ? MealItemResource::collection($this->items)
                 : null,
         ];
+    }
+
+    private function perServing(mixed $value, float $servings): ?float
+    {
+        if ($value === null) {
+            return null;
+        }
+
+        return round((float) $value / $servings, 2);
     }
 }

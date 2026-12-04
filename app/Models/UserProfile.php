@@ -18,6 +18,12 @@ class UserProfile extends Model
         'current_weight',
         'weight_unit',
         'address',
+        'street',
+        'house_number',
+        'postal_code',
+        'city',
+        'country',
+        'onboarding_completed_at',
         'timezone',
         'activity_level',
         'body_fat_percentage',
@@ -31,6 +37,10 @@ class UserProfile extends Model
         'language',
     ];
 
+    protected $appends = [
+        'structured_address',
+    ];
+
     protected $casts = [
         'date_of_birth' => 'date:Y-m-d',
         'height' => 'decimal:2',
@@ -39,6 +49,7 @@ class UserProfile extends Model
         'weight_change_pace_kg_per_week' => 'decimal:2',
         'training_frequency' => 'integer',
         'micronutrient_focus' => 'array',
+        'onboarding_completed_at' => 'datetime',
     ];
 
     /**
@@ -60,6 +71,24 @@ class UserProfile extends Model
         return ! empty($this->attributes['timezone'])
             ? $this->attributes['timezone']
             : 'UTC';
+    }
+
+    /**
+     * @return array<string, string|null>|null
+     */
+    public function getStructuredAddressAttribute(): ?array
+    {
+        $address = [
+            'street' => $this->attributes['street'] ?? null,
+            'house_number' => $this->attributes['house_number'] ?? null,
+            'postal_code' => $this->attributes['postal_code'] ?? null,
+            'city' => $this->attributes['city'] ?? null,
+            'country' => $this->attributes['country'] ?? null,
+        ];
+
+        return array_filter($address, fn ($value) => $value !== null && $value !== '')
+            ? $address
+            : null;
     }
 
     public function user(): BelongsTo

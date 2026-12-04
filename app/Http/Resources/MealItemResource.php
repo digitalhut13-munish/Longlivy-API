@@ -15,6 +15,8 @@ class MealItemResource extends JsonResource
         return [
             'id' => $this->id,
             'food_id' => $this->food_id,
+            'food_unit_id' => $this->food_unit_id,
+            'recipe_id' => $this->recipe_id,
             'name' => $this->name,
             'brand' => $this->brand,
             'quantity' => $this->quantity,
@@ -26,8 +28,11 @@ class MealItemResource extends JsonResource
                 'fat' => $this->fat,
                 'fiber' => $this->fiber,
                 'sugar' => $this->sugar,
+                'salt' => $this->salt,
+                'salt_derived' => $this->salt_derived,
                 'saturated_fat' => $this->saturated_fat,
                 'sodium' => $this->sodium,
+                'sodium_unit' => $this->sodium_unit,
             ],
             'position' => $this->position,
         ];

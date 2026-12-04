@@ -4,8 +4,10 @@ namespace App\Services\Nutrition;
 
 use App\Events\NutritionDayChanged;
 use App\Models\Food;
+use App\Models\FoodUnit;
 use App\Models\Meal;
 use App\Models\MealItem;
+use App\Models\Recipe;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -133,12 +135,14 @@ class MealService
         $item = new MealItem([
             'meal_id' => $meal->id,
             'name' => $data['name'] ?? null,
-            'quantity' => $data['quantity'],
+            'quantity' => $data['quantity'] ?? $data['servings'] ?? null,
             'unit' => $data['unit'] ?? 'g',
             'position' => $meal->items()->count(),
         ]);
 
-        if (! empty($data['food_id'])) {
+        if (! empty($data['recipe_id'])) {
+            $this->attachFromRecipe($item, $meal, $data);
+        } elseif (! empty($data['food_id'])) {
             $this->attachFromFood($item, $meal, $data);
         } else {
             $this->attachManual($item, $data);
@@ -161,11 +165,19 @@ class MealService
         MealItem $item,
         array $data
     ): MealItem {
-        if (isset($data['food_id'])) {
+        if (isset($data['recipe_id'])) {
+            $fresh = new MealItem(['meal_id' => $meal->id]);
+            $this->attachFromRecipe($fresh, $meal, $data);
+            $item->fill($fresh->getAttributes());
+        } elseif (isset($data['food_id'])) {
             $fresh = new MealItem(['meal_id' => $meal->id]);
             $this->attachFromFood($fresh, $meal, $data);
             $item->fill($fresh->getAttributes());
-        } elseif (isset($data['quantity'])) {
+        } elseif (
+            isset($data['quantity'])
+            || isset($data['unit'])
+            || isset($data['food_unit_id'])
+        ) {
             if ($item->food_id !== null) {
                 $food = $this->foodService->findForUser(
                     $meal->user,
@@ -173,18 +185,26 @@ class MealService
                 );
 
                 if ($food !== null) {
-                    $snapshot = $this->calculator->compute(
+                    $unit = $this->resolveFoodUnit(
                         $food,
-                        (float) $data['quantity'],
+                        $data['food_unit_id'] ?? null,
                         $data['unit'] ?? $item->unit
                     );
 
-                    $item->quantity = $data['quantity'];
-                    $item->unit = $data['unit'] ?? $item->unit;
+                    $snapshot = $this->calculator->compute(
+                        $food,
+                        (float) ($data['quantity'] ?? $item->quantity),
+                        $unit?->unit ?? ($data['unit'] ?? $item->unit),
+                        $unit
+                    );
+
+                    $item->quantity = $data['quantity'] ?? $item->quantity;
+                    $item->unit = $unit?->unit ?? ($data['unit'] ?? $item->unit);
+                    $item->food_unit_id = $unit?->id;
                     $item->fill($snapshot);
                 }
             } else {
-                $item->quantity = $data['quantity'];
+                $item->quantity = $data['quantity'] ?? $item->quantity;
                 $item->unit = $data['unit'] ?? $item->unit;
                 $this->applyManualValues($item, $data, true);
             }
@@ -249,14 +269,21 @@ class MealService
 
         $this->addItem($meal, [
             'food_id' => $data['food_id'] ?? null,
+            'recipe_id' => $data['recipe_id'] ?? null,
+            'food_unit_id' => $data['food_unit_id'] ?? null,
+            'servings' => $data['servings'] ?? null,
             'name' => $data['name'] ?? null,
-            'quantity' => $data['quantity'],
+            'quantity' => $data['quantity'] ?? null,
             'unit' => $data['unit'] ?? 'g',
             'calories' => $data['calories'] ?? null,
             'protein' => $data['protein'] ?? null,
             'carbohydrates' => $data['carbohydrates'] ?? null,
             'fat' => $data['fat'] ?? null,
             'fiber' => $data['fiber'] ?? null,
+            'sugar' => $data['sugar'] ?? null,
+            'salt' => $data['salt'] ?? null,
+            'saturated_fat' => $data['saturated_fat'] ?? null,
+            'sodium' => $data['sodium'] ?? null,
         ]);
 
         return $meal->fresh(['items']);
@@ -264,16 +291,31 @@ class MealService
 
     public function recomputeTotals(Meal $meal): void
     {
-        $items = $meal->items;
+        $items = $meal->items()->get();
 
-        $meal->total_calories = $items->sum('calories');
-        $meal->total_protein = $items->sum('protein');
-        $meal->total_carbohydrates = $items->sum('carbohydrates');
-        $meal->total_fat = $items->sum('fat');
-        $meal->total_fiber = $items->sum('fiber');
-        $meal->total_sodium = $items->sum('sodium');
+        $meal->total_calories = $this->sumNutrient($items, 'calories');
+        $meal->total_protein = $this->sumNutrient($items, 'protein');
+        $meal->total_carbohydrates = $this->sumNutrient($items, 'carbohydrates');
+        $meal->total_fat = $this->sumNutrient($items, 'fat');
+        $meal->total_fiber = $this->sumNutrient($items, 'fiber');
+        $meal->total_sugar = $this->sumNutrient($items, 'sugar');
+        $meal->total_sodium = $this->sumNutrient($items, 'sodium');
+        $meal->total_salt = $this->sumNutrient($items, 'salt');
 
         $meal->save();
+    }
+
+    private function sumNutrient($items, string $field): float|int|null
+    {
+        if ($items->isEmpty()) {
+            return 0;
+        }
+
+        $values = $items
+            ->pluck($field)
+            ->filter(fn ($value) => $value !== null);
+
+        return $values->isEmpty() ? null : $values->sum();
     }
 
     /**
@@ -327,18 +369,107 @@ class MealService
             ]);
         }
 
-        $snapshot = $this->calculator->compute(
+        $unit = $this->resolveFoodUnit(
             $food,
-            (float) $data['quantity'],
+            $data['food_unit_id'] ?? null,
             $data['unit'] ?? 'g'
         );
 
+        $snapshot = $this->calculator->compute(
+            $food,
+            (float) $data['quantity'],
+            $unit?->unit ?? ($data['unit'] ?? 'g'),
+            $unit
+        );
+
         $item->food_id = $food->id;
+        $item->food_unit_id = $unit?->id;
+        $item->recipe_id = null;
         $item->name = $data['name'] ?? $food->name;
         $item->brand = $food->brand;
         $item->quantity = $data['quantity'];
-        $item->unit = $data['unit'] ?? 'g';
+        $item->unit = $unit?->unit ?? ($data['unit'] ?? 'g');
         $item->fill($snapshot);
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    private function attachFromRecipe(
+        MealItem $item,
+        Meal $meal,
+        array $data
+    ): void {
+        $recipe = Recipe::where('user_id', $meal->user_id)
+            ->with('items')
+            ->find($data['recipe_id']);
+
+        if ($recipe === null) {
+            throw ValidationException::withMessages([
+                'recipe_id' => 'The selected recipe is not available.',
+            ]);
+        }
+
+        $servings = (float) ($data['servings'] ?? $data['quantity'] ?? 1);
+        $recipeServings = (float) $recipe->servings;
+
+        if ($servings <= 0 || $recipeServings <= 0) {
+            throw ValidationException::withMessages([
+                'servings' => 'The servings must be greater than zero.',
+            ]);
+        }
+
+        $factor = $servings / $recipeServings;
+
+        $nutrients = [
+            'calories' => $recipe->total_calories,
+            'protein' => $recipe->total_protein,
+            'carbohydrates' => $recipe->total_carbohydrates,
+            'fat' => $recipe->total_fat,
+            'fiber' => $recipe->total_fiber,
+            'sugar' => $recipe->total_sugar,
+            'salt' => $recipe->total_salt,
+            'saturated_fat' => null,
+            'sodium' => $recipe->total_sodium,
+        ];
+
+        $item->food_id = null;
+        $item->food_unit_id = null;
+        $item->recipe_id = $recipe->id;
+        $item->name = $data['name'] ?? $recipe->name;
+        $item->brand = null;
+        $item->quantity = $servings;
+        $item->unit = 'serving';
+
+        foreach ($nutrients as $field => $value) {
+            $item->{$field} = $value === null
+                ? null
+                : round((float) $value * $factor, 2);
+        }
+
+        $item->salt_derived = false;
+        $item->sodium_unit = null;
+    }
+
+    private function resolveFoodUnit(
+        Food $food,
+        ?int $foodUnitId,
+        string $unit
+    ): ?FoodUnit {
+        if ($foodUnitId === null) {
+            return null;
+        }
+
+        $definition = $food->foodUnits()->whereKey($foodUnitId)->first();
+
+        if ($definition === null) {
+            throw ValidationException::withMessages([
+                'food_unit_id' => 'The selected unit is not defined '
+                    .'for this food.',
+            ]);
+        }
+
+        return $definition;
     }
 
     /**
@@ -379,12 +510,13 @@ class MealService
         bool $onlyProvided
     ): void {
         $defaults = [
-            'calories' => 0,
-            'protein' => 0,
-            'carbohydrates' => 0,
-            'fat' => 0,
+            'calories' => null,
+            'protein' => null,
+            'carbohydrates' => null,
+            'fat' => null,
             'fiber' => null,
             'sugar' => null,
+            'salt' => null,
             'saturated_fat' => null,
             'sodium' => null,
         ];

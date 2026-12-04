@@ -10,6 +10,7 @@ class RecipeItem extends Model
     protected $fillable = [
         'recipe_id',
         'food_id',
+        'food_unit_id',
         'name',
         'quantity',
         'unit',
@@ -18,6 +19,13 @@ class RecipeItem extends Model
         'carbohydrates',
         'fat',
         'fiber',
+        'sugar',
+        'salt',
+        'salt_derived',
+        'saturated_fat',
+        'sodium',
+        'sodium_unit',
+        'weight_g',
         'position',
     ];
 
@@ -28,6 +36,12 @@ class RecipeItem extends Model
         'carbohydrates' => 'decimal:2',
         'fat' => 'decimal:2',
         'fiber' => 'decimal:2',
+        'sugar' => 'decimal:2',
+        'salt' => 'decimal:2',
+        'salt_derived' => 'boolean',
+        'saturated_fat' => 'decimal:2',
+        'sodium' => 'decimal:2',
+        'weight_g' => 'decimal:2',
     ];
 
     public function recipe(): BelongsTo
@@ -38,5 +52,10 @@ class RecipeItem extends Model
     public function food(): BelongsTo
     {
         return $this->belongsTo(Food::class);
+    }
+
+    public function foodUnit(): BelongsTo
+    {
+        return $this->belongsTo(FoodUnit::class);
     }
 }

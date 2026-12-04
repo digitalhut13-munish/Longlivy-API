@@ -77,6 +77,11 @@ class User extends Authenticatable
         return $this->hasMany(WeightLog::class);
     }
 
+    public function bodyFatLogs(): HasMany
+    {
+        return $this->hasMany(BodyFatLog::class);
+    }
+
     public function foods(): HasMany
     {
         return $this->hasMany(Food::class);

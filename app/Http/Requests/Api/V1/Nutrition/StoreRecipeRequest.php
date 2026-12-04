@@ -17,9 +17,11 @@ class StoreRecipeRequest extends FormRequest
         return [
             'name' => ['required', 'string', 'max:191'],
             'notes' => ['nullable', 'string', 'max:2000'],
-            'servings' => ['nullable', 'integer', 'min:1', 'max:100'],
+            'servings' => ['nullable', 'numeric', 'gt:0', 'max:100'],
+            'cooked_weight_g' => ['nullable', 'numeric', 'min:0'],
             'items' => ['required', 'array', 'min:1'],
             'items.*.food_id' => ['nullable', 'integer'],
+            'items.*.food_unit_id' => ['nullable', 'integer'],
             'items.*.name' => ['required_without:items.*.food_id', 'string', 'max:191'],
             'items.*.quantity' => ['required', 'numeric', 'min:0.01'],
             'items.*.unit' => ['nullable', 'in:'.implode(',', Food::units())],
@@ -28,6 +30,11 @@ class StoreRecipeRequest extends FormRequest
             'items.*.carbohydrates' => ['nullable', 'numeric', 'min:0'],
             'items.*.fat' => ['nullable', 'numeric', 'min:0'],
             'items.*.fiber' => ['nullable', 'numeric', 'min:0'],
+            'items.*.sugar' => ['nullable', 'numeric', 'min:0'],
+            'items.*.salt' => ['nullable', 'numeric', 'min:0'],
+            'items.*.saturated_fat' => ['nullable', 'numeric', 'min:0'],
+            'items.*.sodium' => ['nullable', 'numeric', 'min:0'],
+            'items.*.sodium_unit' => ['nullable', 'in:mg,g'],
         ];
     }
 }

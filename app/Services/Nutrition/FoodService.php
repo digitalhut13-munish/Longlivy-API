@@ -4,8 +4,10 @@ namespace App\Services\Nutrition;
 
 use App\Models\Food;
 use App\Models\FoodCategory;
+use App\Models\FoodUnit;
 use App\Models\User;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Str;
 
 class FoodService
 {
@@ -23,7 +25,10 @@ class FoodService
         User $user,
         array $filters = []
     ): LengthAwarePaginator {
-        $query = Food::query();
+        $query = Food::query()
+            ->whereNotNull('base_unit')
+            ->whereNotNull('base_amount')
+            ->where('base_amount', '>', 0);
 
         $scope = $filters['scope'] ?? 'all';
         $scope = ! empty($filters['mine']) ? 'mine' : $scope;
@@ -42,11 +47,18 @@ class FoodService
         }
 
         if (! empty($filters['q'])) {
-            $term = '%'.$filters['q'].'%';
+            $terms = $this->searchTerms($filters['q']);
 
-            $query->where(function ($builder) use ($term) {
-                $builder->where('name', 'like', $term)
-                    ->orWhere('brand', 'like', $term);
+            $query->where(function ($builder) use ($terms) {
+                foreach ($terms as $term) {
+                    $like = '%'.$term.'%';
+
+                    $builder->orWhere('search_text', 'like', $like)
+                        ->orWhere('name', 'like', $like)
+                        ->orWhere('name_en', 'like', $like)
+                        ->orWhere('name_de', 'like', $like)
+                        ->orWhere('brand', 'like', $like);
+                }
             });
         }
 
@@ -75,9 +87,13 @@ class FoodService
         $sort = $filters['sort'] ?? 'relevance';
 
         if ($sort === 'relevance' && ! empty($filters['q'])) {
+            $term = $filters['q'];
+
             $query->orderByRaw(
-                'CASE WHEN name = ? THEN 0 WHEN name LIKE ? THEN 1 ELSE 2 END',
-                [$filters['q'], $filters['q'].'%']
+                'CASE WHEN name = ? THEN 0 '
+                    .'WHEN name LIKE ? THEN 1 '
+                    .'WHEN search_text LIKE ? THEN 2 ELSE 3 END',
+                [$term, $term.'%', '%'.mb_strtolower($term).'%']
             );
         }
 
@@ -120,7 +136,9 @@ class FoodService
 
         $food->save();
 
-        return $food;
+        $this->syncUnits($food, $data['units'] ?? null);
+
+        return $food->fresh('foodUnits');
     }
 
     /**
@@ -131,7 +149,57 @@ class FoodService
         $food->fill($data);
         $food->save();
 
-        return $food;
+        if (array_key_exists('units', $data)) {
+            $this->syncUnits($food, $data['units']);
+        }
+
+        return $food->fresh('foodUnits');
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>|null  $units
+     */
+    private function syncUnits(Food $food, ?array $units): void
+    {
+        if ($units === null) {
+            return;
+        }
+
+        $food->foodUnits()->delete();
+
+        foreach ($units as $unit) {
+            if (empty($unit['unit'])) {
+                continue;
+            }
+
+            $food->foodUnits()->create([
+                'unit' => $unit['unit'],
+                'label_en' => $unit['label_en'] ?? null,
+                'label_de' => $unit['label_de'] ?? null,
+                'grams' => $unit['grams'] ?? null,
+                'milliliters' => $unit['milliliters'] ?? null,
+                'is_default' => (bool) ($unit['is_default'] ?? false),
+            ]);
+        }
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private function searchTerms(string $query): array
+    {
+        $query = mb_strtolower(trim($query));
+
+        $expanded = str_replace(
+            ['ä', 'ö', 'ü', 'ß'],
+            ['ae', 'oe', 'ue', 'ss'],
+            $query
+        );
+
+        return array_values(array_unique(array_filter([
+            Str::ascii($query),
+            Str::ascii($expanded),
+        ])));
     }
 
     public function delete(Food $food): void
@@ -182,7 +250,9 @@ class FoodService
 
         $food->save();
 
-        return $food;
+        $this->syncUnits($food, $data['units'] ?? null);
+
+        return $food->fresh('foodUnits');
     }
 
     public function findForUser(User $user, int $foodId): ?Food

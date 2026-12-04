@@ -28,7 +28,8 @@ class FoodController extends Controller
     public function index(Request $request): JsonResponse
     {
         $filters = $request->validate([
-            'q' => ['nullable', 'string', 'max:191', 'min:2'],
+            'q' => ['nullable', 'string', 'max:100', 'min:2'],
+            'locale' => ['nullable', 'in:en,de'],
             'scope' => ['nullable', 'in:all,catalog,mine'],
             'category' => ['nullable', 'string', 'max:191'],
             'brand' => ['nullable', 'string', 'max:191'],
@@ -46,7 +47,7 @@ class FoodController extends Controller
             $filters
         );
 
-        $foods->getCollection()->load('category');
+        $foods->getCollection()->load(['category', 'foodUnits']);
 
         return response()->json([
             'success' => true,
@@ -159,17 +160,22 @@ class FoodController extends Controller
 
         $food = $this->foodService->findOrCreateCatalog([
             'name' => $remote['name'] ?? 'Unknown product',
+            'name_en' => $remote['name_en'] ?? null,
+            'name_de' => $remote['name_de'] ?? null,
             'brand' => $remote['brand'] ?? null,
             'barcode' => $barcode,
             'base_unit' => $isLiquid ? 'ml' : 'g',
             'base_amount' => 100,
-            'calories' => $remote['calories'] ?? 0,
-            'protein' => $remote['protein'] ?? 0,
-            'carbohydrates' => $remote['carbohydrates'] ?? 0,
-            'fat' => $remote['fat'] ?? 0,
+            'calories' => $remote['calories'] ?? null,
+            'protein' => $remote['protein'] ?? null,
+            'carbohydrates' => $remote['carbohydrates'] ?? null,
+            'fat' => $remote['fat'] ?? null,
             'fiber' => $remote['fiber'] ?? null,
             'sugar' => $remote['sugar'] ?? null,
+            'salt' => $remote['salt'] ?? null,
+            'saturated_fat' => $remote['saturated_fat'] ?? null,
             'sodium' => $remote['sodium'] ?? null,
+            'sodium_unit' => $remote['sodium_unit'] ?? null,
             'verified' => true,
             'is_custom' => false,
             'source' => $remote['source'] ?? 'open_food_facts',
@@ -195,6 +201,8 @@ class FoodController extends Controller
         Food $food
     ): JsonResponse {
         $this->authorize('view', $food);
+
+        $food->load(['category', 'foodUnits']);
 
         return response()->json([
             'success' => true,

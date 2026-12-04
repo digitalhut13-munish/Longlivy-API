@@ -2,7 +2,9 @@
 
 namespace App\Http\Requests\Api\V1\Weight;
 
+use Carbon\Carbon;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Validator;
 
 class StoreWeightLogRequest extends FormRequest
 {
@@ -48,5 +50,27 @@ class StoreWeightLogRequest extends FormRequest
                 'max:1000',
             ],
         ];
+    }
+
+    public function withValidator(Validator $validator): void
+    {
+        $this->validateNotFuture($validator);
+    }
+
+    private function validateNotFuture(Validator $validator): void
+    {
+        $validator->after(function (Validator $validator) {
+            if ($this->input('logged_at') === null) {
+                return;
+            }
+
+            if (Carbon::parse($this->input('logged_at'))
+                ->greaterThan(now()->addMinutes(5))) {
+                $validator->errors()->add(
+                    'logged_at',
+                    'The logged_at field cannot be in the future.'
+                );
+            }
+        });
     }
 }

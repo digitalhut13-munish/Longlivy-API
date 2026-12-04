@@ -17,6 +17,9 @@ class UpdateMealItemRequest extends FormRequest
     {
         return [
             'food_id' => ['sometimes', 'nullable', 'integer'],
+            'recipe_id' => ['sometimes', 'nullable', 'integer'],
+            'food_unit_id' => ['sometimes', 'nullable', 'integer'],
+            'servings' => ['sometimes', 'numeric', 'gt:0', 'max:100'],
             'name' => ['sometimes', 'string', 'max:191'],
             'quantity' => ['sometimes', 'numeric', 'min:0.01'],
             'unit' => ['sometimes', 'in:'.implode(',', Food::units())],
@@ -26,8 +29,10 @@ class UpdateMealItemRequest extends FormRequest
             'fat' => ['sometimes', 'numeric', 'min:0'],
             'fiber' => ['sometimes', 'numeric', 'min:0'],
             'sugar' => ['sometimes', 'numeric', 'min:0'],
+            'salt' => ['sometimes', 'numeric', 'min:0'],
             'saturated_fat' => ['sometimes', 'numeric', 'min:0'],
             'sodium' => ['sometimes', 'numeric', 'min:0'],
+            'sodium_unit' => ['sometimes', 'in:mg,g'],
         ];
     }
 
@@ -36,11 +41,21 @@ class UpdateMealItemRequest extends FormRequest
         $validator->after(function (Validator $validator) {
             if ($this->has('food_id')
                 && $this->input('food_id') !== null
-                && ! $this->has('quantity')
-            ) {
+                && ! $this->has('quantity')) {
                 $validator->errors()->add(
                     'quantity',
                     'The quantity field is required when the food '
+                    .'reference changes.'
+                );
+            }
+
+            if ($this->has('recipe_id')
+                && $this->input('recipe_id') !== null
+                && ! $this->has('servings')
+                && ! $this->has('quantity')) {
+                $validator->errors()->add(
+                    'servings',
+                    'The servings field is required when the recipe '
                     .'reference changes.'
                 );
             }
