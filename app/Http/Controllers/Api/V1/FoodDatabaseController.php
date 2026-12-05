@@ -92,7 +92,7 @@ class FoodDatabaseController extends Controller
             'success' => true,
             'message' => 'Food database search results.',
             'data' => [
-                'foods' => $results->items()->map(fn ($item) => $this->normalizeExternalFood($item)),
+                'foods' => collect($results->items())->map(fn ($item) => $this->normalizeExternalFood($item))->all(),
                 'meta' => [
                     'current_page' => $results->currentPage(),
                     'per_page' => $results->perPage(),

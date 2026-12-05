@@ -8,6 +8,7 @@ use App\Http\Requests\Api\V1\BodyFat\UpdateBodyFatLogRequest;
 use App\Http\Resources\BodyFatLogResource;
 use App\Models\BodyFatLog;
 use App\Services\Weight\WeightService;
+use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -70,8 +71,18 @@ class BodyFatLogController extends Controller
     public function store(
         StoreBodyFatLogRequest $request
     ): JsonResponse {
+        $data = $request->validated();
+
+        $timezone = $request->user()->profile?->timezone() ?? 'UTC';
+
+        if (isset($data['logged_at'])) {
+            $data['logged_at'] = Carbon::parse($data['logged_at'])->copy()->utc();
+        } else {
+            $data['logged_at'] = Carbon::now($timezone)->copy()->utc();
+        }
+
         $log = $request->user()->bodyFatLogs()->create(
-            $request->validated()
+            $data
         );
 
         return response()->json([
@@ -124,6 +135,10 @@ class BodyFatLogController extends Controller
                     ],
                 ],
             ], 422);
+        }
+
+        if (isset($data['logged_at'])) {
+            $data['logged_at'] = Carbon::parse($data['logged_at'])->copy()->utc();
         }
 
         $bodyFatLog->fill($data);

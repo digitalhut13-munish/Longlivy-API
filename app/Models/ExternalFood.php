@@ -6,6 +6,8 @@ use Illuminate\Database\Eloquent\Model;
 
 class ExternalFood extends Model
 {
+    protected $table = 'external_foods';
+
     protected $fillable = [
         'source',
         'source_id',
