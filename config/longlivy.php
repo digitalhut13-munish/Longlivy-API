@@ -209,6 +209,24 @@ return [
             'EXPO_PUSH_ENDPOINT',
             'https://exp.host/--/api/v2/push/send'
         ),
+
+        /*
+        |--------------------------------------------------------------------------
+        | FCM HTTP v1
+        |--------------------------------------------------------------------------
+        |
+        | Set LONGLIVY_PUSH_DRIVER=fcm to deliver through Firebase Cloud
+        | Messaging instead of Expo. Requires FIREBASE_PROJECT_ID and a
+        | service-account JSON file (GOOGLE_APPLICATION_CREDENTIALS).
+        | FCM_ENABLED=false no-ops every send (useful before credentials
+        | exist); deliveries are still logged as skipped_disabled.
+        */
+
+        'fcm' => [
+            'enabled' => (bool) env('FCM_ENABLED', false),
+            'project_id' => env('FIREBASE_PROJECT_ID', ''),
+            'credentials' => env('GOOGLE_APPLICATION_CREDENTIALS', ''),
+        ],
     ],
 
 ];

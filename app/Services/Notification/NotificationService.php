@@ -36,7 +36,21 @@ class NotificationService
         'protein_goal_achieved' => true,
         'weight_reminder' => false,
         'meditation_reminder' => false,
+        'gps_unavailable' => true,
+        'master_enabled' => true,
     ];
+
+    public const MASTER_KEY = 'master_enabled';
+
+    /**
+     * All user-settable keys: every event type plus the master switch.
+     *
+     * @return array<int, string>
+     */
+    public static function settingKeys(): array
+    {
+        return array_merge(Notification::TYPES, [self::MASTER_KEY]);
+    }
 
     /**
      * Deliver an in-app notification (always) plus a device push when
@@ -58,7 +72,9 @@ class NotificationService
             return null;
         }
 
-        if (! $force && ! ($this->settings($user)[$type] ?? false)) {
+        $settings = $this->settings($user);
+
+        if (! $force && ! ($settings[$type] ?? false)) {
             return null;
         }
 
@@ -69,11 +85,15 @@ class NotificationService
             'data' => $data !== [] ? $data : null,
         ]);
 
-        $this->push->send($user, $type, $data + [
-            'notification_id' => $notification->id,
-            'title' => $title,
-            'body' => $body,
-        ]);
+        $pushEnabled = $force || (bool) ($settings[self::MASTER_KEY] ?? true);
+
+        if ($pushEnabled) {
+            $this->push->send($user, $type, $data + [
+                'notification_id' => $notification->id,
+                'title' => $title,
+                'body' => $body,
+            ]);
+        }
 
         return $notification;
     }

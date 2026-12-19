@@ -14,6 +14,7 @@ use App\Services\Integrations\StubHealthPlatformAdapter;
 use App\Services\Integrations\ExpoPushNotificationService;
 use App\Services\Integrations\StubMealRecognitionService;
 use App\Services\Integrations\StubPushNotificationService;
+use App\Services\Notification\FcmPushNotificationService;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\Routing\ResponseFactory as ResponseFactoryContract;
 use Illuminate\Http\Request;
@@ -53,9 +54,11 @@ class AppServiceProvider extends ServiceProvider
 
         $this->app->bind(
             PushNotificationService::class,
-            fn ($app) => $app['config']->get('longlivy.push.driver') === 'expo'
-                ? new ExpoPushNotificationService()
-                : new StubPushNotificationService()
+            fn ($app) => match ($app['config']->get('longlivy.push.driver')) {
+                'expo' => new ExpoPushNotificationService(),
+                'fcm' => new FcmPushNotificationService(),
+                default => new StubPushNotificationService(),
+            }
         );
         $this->app->bind(
             HealthPlatformAdapter::class,

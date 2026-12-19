@@ -141,4 +141,14 @@ class User extends Authenticatable
     {
         return $this->hasMany(NotificationSetting::class);
     }
+
+    public function notificationReminders(): HasMany
+    {
+        return $this->hasMany(NotificationReminder::class);
+    }
+
+    public function notificationDeliveries(): HasMany
+    {
+        return $this->hasMany(NotificationDelivery::class);
+    }
 }

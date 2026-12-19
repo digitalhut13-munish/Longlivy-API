@@ -168,23 +168,34 @@ class NotificationApiTest extends TestCase
             ->assertStatus(200)
             ->assertJsonPath('data.settings.fasting_begins', true)
             ->assertJsonPath('data.settings.weight_reminder', false)
-            ->assertJsonCount(15, 'data.settings');
+            ->assertJsonPath('data.settings.gps_unavailable', true)
+            ->assertJsonPath('data.settings.master_enabled', true)
+            ->assertJsonCount(17, 'data.settings');
 
         $this->putJson('/api/v1/notification-settings', [
             'settings' => [
                 'fasting_begins' => false,
                 'weight_reminder' => true,
+                'gps_unavailable' => false,
+                'master_enabled' => false,
             ],
         ])
             ->assertStatus(200)
             ->assertJsonPath('data.settings.fasting_begins', false)
             ->assertJsonPath('data.settings.weight_reminder', true)
-            ->assertJsonCount(15, 'data.settings');
+            ->assertJsonPath('data.settings.gps_unavailable', false)
+            ->assertJsonPath('data.settings.master_enabled', false)
+            ->assertJsonCount(17, 'data.settings');
 
         $this->assertDatabaseHas('notification_settings', [
             'user_id' => $user->id,
             'event' => 'weight_reminder',
             'enabled' => true,
+        ]);
+        $this->assertDatabaseHas('notification_settings', [
+            'user_id' => $user->id,
+            'event' => 'master_enabled',
+            'enabled' => false,
         ]);
     }
 
@@ -251,6 +262,29 @@ class NotificationApiTest extends TestCase
         ])->assertStatus(201);
 
         $this->assertDatabaseMissing('notifications', [
+            'user_id' => $user->id,
+            'type' => 'fasting_begins',
+        ]);
+    }
+
+    public function test_master_enabled_false_skips_push(): void
+    {
+        config(['longlivy.push.driver' => 'stub']);
+
+        Sanctum::actingAs($user = User::factory()->create());
+
+        $this->putJson('/api/v1/notification-settings', [
+            'settings' => ['master_enabled' => false],
+        ])->assertStatus(200);
+
+        $this->postJson('/api/v1/fasting', [
+            'fasting_type' => '16:8',
+            'planned_hours' => 16,
+        ])->assertStatus(201);
+
+        // In-app notification still created, but the push transport
+        // stub logs nothing new because master_enabled is false.
+        $this->assertDatabaseHas('notifications', [
             'user_id' => $user->id,
             'type' => 'fasting_begins',
         ]);

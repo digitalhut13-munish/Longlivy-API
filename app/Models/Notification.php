@@ -29,6 +29,7 @@ class Notification extends Model
         'protein_goal_achieved',
         'weight_reminder',
         'meditation_reminder',
+        'gps_unavailable',
     ];
 
     protected $keyType = 'string';

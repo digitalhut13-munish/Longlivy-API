@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\V1\DeviceController;
 use App\Http\Controllers\Api\V1\NotificationController;
+use App\Http\Controllers\Api\V1\NotificationReminderController;
 use App\Http\Controllers\Api\V1\NotificationSettingController;
 use Illuminate\Support\Facades\Route;
 
@@ -62,3 +63,29 @@ Route::put('/notification-settings', [
     NotificationSettingController::class,
     'update',
 ]);
+
+/*
+|--------------------------------------------------------------------------
+| Notification reminders
+|--------------------------------------------------------------------------
+*/
+
+Route::get('/notification-reminders', [
+    NotificationReminderController::class,
+    'index',
+]);
+
+Route::post('/notification-reminders', [
+    NotificationReminderController::class,
+    'store',
+]);
+
+Route::put('/notification-reminders/{reminder}', [
+    NotificationReminderController::class,
+    'update',
+])->whereNumber('reminder');
+
+Route::delete('/notification-reminders/{reminder}', [
+    NotificationReminderController::class,
+    'destroy',
+])->whereNumber('reminder');
